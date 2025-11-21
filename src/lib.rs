@@ -123,6 +123,23 @@ pub fn reduce_recipe_file<P: AsRef<Path>>(
     save_recipe(&out, output_path)
 }
 
+fn get_member_path(recipe: &Recipe, member: &str) -> Result<String> {
+    let manifest = recipe
+        .skeleton
+        .manifests
+        .iter()
+        .find(|m| extract_crate_name(m).as_deref() == Some(member))
+        .context(format!("could not find manifest for member '{member}'"))?;
+
+    let path = manifest
+        .relative_path
+        .parent()
+        .and_then(|p| p.to_str())
+        .unwrap_or(".");
+
+    Ok(path.to_string())
+}
+
 /// Reduce a workspace recipe and return it as a JSON string
 ///
 /// - Finds the root workspace members that the recipe should be reduced to
@@ -136,6 +153,8 @@ pub fn reduce_recipe_file<P: AsRef<Path>>(
 /// - Could not filter manifest
 /// - Could not filter lockfile
 pub fn reduce_recipe(recipe: &Recipe, target_member: &str) -> Result<Recipe> {
+    let target_path = get_member_path(recipe, target_member)?;
+
     let root_manifest = get_root_manifest(recipe)?;
 
     let all_members = get_workspace_members(recipe);
@@ -149,7 +168,7 @@ pub fn reduce_recipe(recipe: &Recipe, target_member: &str) -> Result<Recipe> {
     let keep_ws_deps = compute_transitive_deps(target_member, &ws_deps_graph);
 
     let mut reduced = recipe.clone();
-    filter_root_members(&mut reduced, target_member)?;
+    filter_root_members(&mut reduced, &target_path)?;
 
     filter_manifests(&mut reduced, &keep_members);
 
